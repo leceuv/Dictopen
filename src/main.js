@@ -691,6 +691,18 @@ const localApi = new LocalApi({
   version: app.getVersion(),
   log: (m) => console.log(m),
   onConnect: () => extensionSettings(),
+  onJournal: (j) => {
+    // diagnostic seulement : courrier Follow après correction (référence pour mesurer les moteurs de transcription)
+    if (!RECORD_DICTATIONS || !j || typeof j.corrige !== 'string') return;
+    try {
+      const fs = require('fs');
+      const now = new Date();
+      const dir = path.join(app.getPath('userData'), 'dictations', now.toISOString().slice(0, 10), 'corrections');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `follow-${now.toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify({ ts: now.toISOString(), original: String(j.original || '').slice(0, 50000), corrige: j.corrige.slice(0, 50000) }), { mode: 0o600 });
+      console.log(`diagnostic : courrier corrigé enregistré comme référence (${j.corrige.length} caractères)`);
+    } catch (e) { console.warn('journal référence', e.message); }
+  },
   onSetting: (st) => {
     // « toujours envoyer sans vérification » coché depuis le panneau de l'extension
     const partial = {};
@@ -1185,12 +1197,32 @@ async function runBatch(dir) {
   const prompt = [base.prompt, ...(base.keywords || [])].filter(Boolean).join(' ');
   console.log(`lot : ${files.length} fichiers dans ${dir}`);
   const variants = [
-    { id: 'live-high', model: 'gpt-live-transcribe', delay: 'high' },
-    { id: 'live-medium', model: 'gpt-live-transcribe', delay: 'medium' },
     { id: 'transcribe', model: 'gpt-transcribe' },
     { id: '4o-transcribe', model: 'gpt-4o-transcribe' },
+    { id: 'voxtral-small', model: 'voxtral-small-transcribe-3' },
+    { id: 'voxtral-mini', model: 'voxtral-mini-transcribe-3' },
   ];
-  for (const v of variants) {
+  // Mistral : requête par fichier (pas de session)
+  const mkey = await store.getApiKey('mistral');
+  for (const v of variants.filter((x) => isMistralModel(x.model))) {
+    if (!mkey) { console.warn(`lot ${v.id} : pas de clé Mistral`); continue; }
+    let done = 0;
+    for (const f of files) {
+      const out = path.join(dir, f.replace(/\.wav$/, '.batch.json'));
+      let results = {};
+      try { results = JSON.parse(fs.readFileSync(out, 'utf8')); } catch {}
+      if (results[v.id] !== undefined && results[v.id] !== null) { done++; continue; }
+      try {
+        const t0 = Date.now();
+        const r = await transcribeMistral(mkey, { pcm: fs.readFileSync(path.join(dir, f)).subarray(44), model: v.model, keywords: base.keywords, prompt: base.prompt, language: (base.languages || ['fr'])[0] });
+        results[v.id] = r.transcript; results[v.id + '_ms'] = Date.now() - t0;
+      } catch (e) { results[v.id] = null; results[v.id + '_error'] = e.message; }
+      fs.writeFileSync(out, JSON.stringify(results, null, 2));
+      done++;
+    }
+    console.log(`lot ${v.id} : terminé (${done})`);
+  }
+  for (const v of variants.filter((x) => !isMistralModel(x.model))) {
     const rtb = new RealtimeTranscriber();
     rtb.on('error', (e) => console.warn(`lot ${v.id} :`, e.message));
     try {

@@ -23,7 +23,8 @@ function originAcceptable(origin) {
 }
 
 class LocalApi {
-  constructor({ version, token, onCorrect, onConnect, onSetting, log }) {
+  constructor({ version, token, onCorrect, onConnect, onSetting, onJournal, log }) {
+    this.onJournal = onJournal || (() => {});
     this.version = version;
     this.onConnect = onConnect || (() => null); // () → objet de réglages envoyé à chaque extension qui se connecte
     this.onSetting = onSetting || (() => {}); // (objet) : réglage modifié depuis le panneau de l'extension
@@ -108,6 +109,7 @@ class LocalApi {
             try { const st = this.onConnect(); if (st) ws.send(JSON.stringify({ type: 'settings', ...st })); } catch {}
           } else if (m.type === 'log') this.log(`extension : ${String(m.text).slice(0, 500)}`);
           else if (m.type === 'setting' && m.settings && typeof m.settings === 'object') this.onSetting(m.settings);
+          else if (m.type === 'journal' && m.journal && typeof m.journal === 'object') this.onJournal(m.journal);
         } catch {}
       });
       ws.on('error', () => {});
