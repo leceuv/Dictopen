@@ -68,8 +68,16 @@ class RealtimeTranscriber extends EventEmitter {
   sessionConfig(cfg) {
     const t = cfg.transcription;
     const transcription = { model: t.model };
-    if (t.prompt) transcription.prompt = t.prompt;
-    if (t.keywords && t.keywords.length) transcription.keywords = t.keywords;
+    // « keywords » n'est accepté que par gpt-transcribe / gpt-live-transcribe ; pour les autres modèles (gpt-4o-transcribe…),
+    // les mots-clés sont ajoutés au contexte (prompt), sinon OpenAI refuse la session
+    const recent = /^gpt-(live-)?transcribe$/.test(t.model);
+    if (recent) {
+      if (t.prompt) transcription.prompt = t.prompt;
+      if (t.keywords && t.keywords.length) transcription.keywords = t.keywords;
+    } else {
+      const ctx = [t.prompt, t.keywords && t.keywords.length ? 'Vocabulaire : ' + t.keywords.join(', ') + '.' : ''].filter(Boolean).join(' ');
+      if (ctx) transcription.prompt = ctx.slice(0, 2000);
+    }
     // « languages » n'est accepté que par les modèles gpt-transcribe / gpt-live-transcribe
     if (t.languages && t.languages.length && /^gpt-(live-)?transcribe$/.test(t.model)) transcription.languages = t.languages;
     else if (t.languages && t.languages.length) transcription.language = t.languages[0];
