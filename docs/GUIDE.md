@@ -6,13 +6,13 @@ Chaque utilisateur utilise **sa propre clé API OpenAI** : la dictée est factur
 
 ## 1. Installer
 
-1. Choisissez le fichier selon votre Mac : **Dictopen-0.5.3-AppleSilicon.zip** (puce M1/M2/M3/M4) ou **Dictopen-0.5.3-Intel.zip** (menu  → À propos de ce Mac).
+1. Choisissez le fichier selon votre Mac : **Dictopen-0.5.4-AppleSilicon.zip** (puce M1/M2/M3/M4) ou **Dictopen-0.5.4-Intel.zip** (menu  → À propos de ce Mac).
 2. Double-cliquez sur le zip, puis glissez **Dictopen** dans le dossier **Applications**.
 3. **Première ouverture** : l'application n'est pas signée par Apple. Faites un **clic droit (ou Ctrl+clic) sur l'app → Ouvrir → Ouvrir**. Si macOS la bloque quand même : Réglages Système → Confidentialité et sécurité → en bas, bouton « Ouvrir quand même ».
 
 ### Sur Windows
 
-1. Décompressez **Dictopen-0.5.3-Windows.zip** où vous voulez (par exemple `C:\Program Files\Dictopen` ou votre dossier Documents), puis créez un raccourci de **Dictopen.exe** sur le Bureau ou dans la barre des tâches.
+1. Décompressez **Dictopen-0.5.4-Windows.zip** où vous voulez (par exemple `C:\Program Files\Dictopen` ou votre dossier Documents), puis créez un raccourci de **Dictopen.exe** sur le Bureau ou dans la barre des tâches.
 2. **Première ouverture** : Windows SmartScreen affiche « Windows a protégé votre ordinateur » (l'application n'est pas signée). Cliquez sur **Informations complémentaires** → **Exécuter quand même**. Cela n'arrive qu'une fois.
 3. Aucune autorisation « Accessibilité » n'est nécessaire sous Windows : le collage utilise l'envoi de touches standard. Autorisez le micro si Windows le demande (Paramètres → Confidentialité → Microphone → applications de bureau).
 4. Si vous avez un SpeechMike : fermez Dragon, SpeechControl ou tout autre logiciel de dictée avant de lancer l'app (un seul programme peut tenir les boutons).
@@ -53,7 +53,7 @@ La barre flottante reste au-dessus des autres fenêtres (déplaçable, masquable
 
 - **Prompt maître** (mode Courrier) : décrivez votre spécialité, votre nom pour la signature, vos formules et vos corrections de dictée fréquentes. C'est ce qui fait la qualité du courrier.
 - **Mots-clés** : termes techniques, médicaments, noms de confrères, un par ligne. Et le **contexte** : deux ou trois phrases telles que vous les dictez réellement. Tout mot prononcé comme un mot-clé est automatiquement remplacé par ce mot-clé (correction phonétique) : il suffit donc d'ajouter le bon terme aux mots-clés. Pour un cas particulier, la table de **corrections** « entendu => voulu » force un remplacement.
-- **Modèles** : par mode, choisissez la transcription (`gpt-live-transcribe` avec texte en direct, ou `gpt-transcribe` 4× moins cher) et, pour le courrier, le modèle de rédaction (`gpt-5` qualité, `gpt-5-mini` économique).
+- **Modèles** : par mode, choisissez la transcription : `gpt-transcribe` (recommandé), `gpt-live-transcribe` (texte en direct, plus cher), ou **Mistral Voxtral Small 3** (clé Mistral à saisir dans la section qui apparaît alors ; abonnement payant Mistral requis, désactivez l'entraînement sur vos données dans la console Mistral). Pour le courrier, le modèle de rédaction (`gpt-5` qualité, `gpt-5-mini` économique). `gpt-4o-transcribe` reste proposé jusqu'à son arrêt par OpenAI le 26/02/2027.
 - **Boutons du SpeechMike** et **raccourcis clavier** : cliquez dans un champ et appuyez sur la touche voulue.
 - **Consommation** : coût estimé depuis la dernière remise à zéro.
 
@@ -63,4 +63,4 @@ La barre flottante reste au-dessus des autres fenêtres (déplaçable, masquable
 - Le texte n'est pas collé mais copié : vérifiez Accessibilité et Automatisation (§2) ; si l'app a été mise à jour, désactivez puis réactivez-la dans Accessibilité.
 - Journal technique (sans le texte dicté) : `~/Library/Logs/Dictopen/` sur Mac, `%APPDATA%\Dictopen\logs` sur Windows.
 
-Version 0.5.3 — octobre 2026. Mac : Apple Silicon et Intel ; Windows 10/11 64 bits.
+Version 0.5.4 — décembre 2026. Mac : Apple Silicon et Intel ; Windows 10/11 64 bits.
