@@ -395,6 +395,7 @@ async function ensureConnected() {
 
 rt.on('delta', ({ text }) => send('liveText', { text, final: false }));
 rt.on('error', (err) => notice('error', `OpenAI : ${err.message}`));
+rt.on('configured', (c) => console.log(`session OpenAI configurée : ${JSON.stringify(c)}`));
 rt.on('status', (s) => { if ((s === 'disconnected' || s === 'connected') && state === 'connecting' && !recording) setState('idle'); });
 
 // LED d'enregistrement : rapport(s) de sortie définis dans settings.led { on: [{reportId,data}], off: [...] }

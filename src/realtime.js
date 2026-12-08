@@ -37,6 +37,11 @@ class RealtimeTranscriber extends EventEmitter {
         let ev;
         try { ev = JSON.parse(data.toString()); } catch { return; }
         if ((ev.type === 'session.updated' || ev.type === 'transcription_session.updated') && !this.ready) {
+          // configuration réellement retenue par OpenAI (diagnostic : langue, mots-clés, contexte pris en compte ?)
+          try {
+            const tr = ev.session?.audio?.input?.transcription || ev.session?.input_audio_transcription || {};
+            this.emit('configured', { model: tr.model, language: tr.language || null, languages: tr.languages || null, keywords: Array.isArray(tr.keywords) ? tr.keywords.length : (tr.keywords ? '?' : 0), prompt: tr.prompt ? tr.prompt.length : 0, noise: ev.session?.audio?.input?.noise_reduction?.type || null, cles: Object.keys(tr) });
+          } catch {}
           this.ready = true;
           clearTimeout(timer);
           this.connecting = null;
