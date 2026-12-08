@@ -56,7 +56,8 @@ const SILENCE_PEAK = 0.04; // en dessous : pas de parole (bruit de fond)
 // Ces fichiers contiennent la voix et le texte dicté, en clair : aucun réglage ne permet de l'activer dans l'application
 // distribuée ; à n'utiliser que sur un poste de développement, puis supprimer le dossier.
 // ---------------------------------------------------------------------------------------------------------------
-const RECORD_DICTATIONS = !!process.env.DICTOPEN_RECORD_DICTATIONS;
+// aussi activable par un fichier marqueur (hors interface) : survit aux relances de l'app pendant un banc d'essai
+const RECORD_DICTATIONS = !!process.env.DICTOPEN_RECORD_DICTATIONS || (() => { try { return require('fs').existsSync(path.join(app.getPath('userData'), 'diagnostic-dictees.on')); } catch { return false; } })();
 
 // Audit des envois (VÉRIFICATION TEMPORAIRE, hors interface) : activé par la présence du fichier <userData>/audit-envois.on.
 // Écrit dans <userData>/audit-envois/AAAA-MM-JJ.jsonl le texte EXACTEMENT tel qu'il part vers le modèle (après
