@@ -244,7 +244,14 @@ chrome.runtime.onMessage.addListener((msg, sender, repondre) => {
         const { historique = [] } = await chrome.storage.local.get({ historique: [] });
         historique.unshift({ ts: Date.now(), site: "Follow", docId: op.docId || "", original: op.original || "", corrige: msg.texte, ops, vides: op.vides, blocs: op.blocs || [], runs: op.runs || [] });
         // Dictopen ne le garde qu'en mode diagnostic (référence pour comparer les moteurs de transcription)
-        try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "journal", journal: { original: op.original || "", corrige: msg.texte } })); } catch {}
+        // jamais de nom ni d'identifiant : texte pseudonymisé ([IDn]) ; jamais l'en-tête (phrase d'adressage → rien n'est envoyé)
+        try {
+          const brut = (op.original || "") + "\n" + msg.texte;
+          if (ws && ws.readyState === 1 && !/vous remercie de m['’] ?avoir adress/i.test(brut)) {
+            const o = DictopenPseudo.pseudonymiser(op.original || "").texte, c = DictopenPseudo.pseudonymiser(msg.texte).texte;
+            ws.send(JSON.stringify({ type: "journal", journal: { original: o, corrige: c } }));
+          }
+        } catch {}
         await chrome.storage.local.set({ historique: historique.slice(0, 5) });
       } catch {}
       const r = await dansLaPage(tabId, frameId, remplacerVariables, [ops, op.vides, op.blocs || [], op.runs || []]);

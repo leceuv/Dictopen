@@ -694,6 +694,9 @@ const localApi = new LocalApi({
   onJournal: (j) => {
     // diagnostic seulement : courrier Follow après correction (référence pour mesurer les moteurs de transcription)
     if (!RECORD_DICTATIONS || !j || typeof j.corrige !== 'string') return;
+    // second verrou : jamais la phrase d'adressage (nom du patient), identifiants masqués à nouveau
+    if (/vous remercie de m['’] ?avoir adress/i.test(String(j.original || '') + j.corrige)) { console.warn('diagnostic : courrier de référence refusé (en-tête présent)'); return; }
+    j = { original: pseudonymiser(String(j.original || '')).texte, corrige: pseudonymiser(j.corrige).texte };
     try {
       const fs = require('fs');
       const now = new Date();
