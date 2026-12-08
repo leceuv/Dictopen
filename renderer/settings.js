@@ -42,6 +42,22 @@
     $('permsRequest').addEventListener('click', async () => { $('permsStatus').textContent = 'demande en cours…'; renderPerms(await api.requestPermissions()); });
   }
 
+  // --- clé Mistral (affichée quand un modèle Voxtral est choisi) ---
+  const majSectionMistral = () => { $('mistralSection').style.display = [$('d_model').value, $('c_model').value].some((m) => /^voxtral/.test(m)) ? '' : 'none'; };
+  const refreshMKey = async () => { $('mkeyMasked').textContent = (await api.getApiKeyMasked('mistral')) || 'aucune'; };
+  refreshMKey();
+  $('linkMistralKeys').addEventListener('click', () => api.openLink('mistralKeys'));
+  $('mkeyPaste').addEventListener('click', async () => { $('mkeyInput').value = (await api.readClipboardText()).trim(); });
+  $('mkeySave').addEventListener('click', async () => {
+    const v = $('mkeyInput').value.trim();
+    if (!v) { $('mkeyResult').textContent = 'Le champ est vide.'; $('mkeyResult').className = 'hint ko'; return; }
+    try { await api.setApiKey(v, 'mistral'); } catch (e) { $('mkeyResult').textContent = 'Échec : ' + e.message; $('mkeyResult').className = 'hint ko'; return; }
+    $('mkeyResult').textContent = 'Clé enregistrée. Cliquez sur « Tester ».'; $('mkeyResult').className = 'hint ok';
+    $('mkeyInput').value = ''; await refreshMKey(); showSaved();
+  });
+  $('mkeyTest').addEventListener('click', async () => { $('mkeyResult').textContent = 'Test en cours…'; const r = await api.testApiKey('mistral'); $('mkeyResult').textContent = r.message; $('mkeyResult').className = 'hint ' + (r.ok ? 'ok' : 'ko'); });
+  $('mkeyReveal').addEventListener('click', async () => { const k = await api.revealApiKey('mistral'); if (!k) return; $('mkeyMasked').textContent = k + '  (copiée)'; setTimeout(refreshMKey, 15000); });
+
   // --- clé ---
   for (const [id, link] of [['linkOpenaiKeys', 'openaiKeys'], ['linkOpenaiBilling', 'openaiBilling'], ['linkAnthropicKeys', 'anthropicKeys']]) $(id).addEventListener('click', () => api.openLink(link));
   const revealInto = async (provider, el, refresh) => {
@@ -95,7 +111,7 @@
   $('d_delay').value = settings.direct.delay;
   const showDelay = (modelId, rowId) => { $(rowId).style.display = $(modelId).value === 'gpt-live-transcribe' ? '' : 'none'; };
   showDelay('d_model', 'd_delayRow');
-  $('d_model').addEventListener('change', () => showDelay('d_model', 'd_delayRow'));
+  $('d_model').addEventListener('change', () => { showDelay('d_model', 'd_delayRow'); majSectionMistral(); });
   $('d_punct').checked = !!settings.direct.localPunctuation;
   $('d_record').value = settings.direct.recordButtonMode || 'pressed';
   const saveDirect = () => save({ direct: { transcriptionModel: $('d_model').value, delay: $('d_delay').value, localPunctuation: $('d_punct').checked, recordButtonMode: $('d_record').value } });
@@ -128,7 +144,8 @@
   $('c_model').value = settings.courrier.transcriptionModel;
   $('c_delay').value = settings.courrier.delay;
   showDelay('c_model', 'c_delayRow');
-  $('c_model').addEventListener('change', () => showDelay('c_model', 'c_delayRow'));
+  $('c_model').addEventListener('change', () => { showDelay('c_model', 'c_delayRow'); majSectionMistral(); });
+  majSectionMistral();
   $('c_draft').value = settings.courrier.draftModel;
   $('c_effort').value = settings.courrier.reasoningEffort || 'low';
   $('c_prompt').value = settings.courrier.masterPrompt || '';

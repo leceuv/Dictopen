@@ -10,6 +10,7 @@ const { pasteIntoActiveApp, pressHotkey, copySelectionNow, withTargetApp } = req
 const { audioCost, textCost } = require('./pricing');
 const { correctTranscript } = require('./corrections');
 const { wavFromPcm16 } = require('./wav');
+const { isMistralModel, transcribeMistral } = require('./mistral');
 const { pseudonymiser, restaurer } = require('../extension/pseudo'); // masquage local des identifiants avant correction
 
 app.setName('Dictopen');
@@ -383,6 +384,11 @@ function newDraft() {
 
 // --- connexion OpenAI ---
 async function ensureConnected() {
+  // Mistral Voxtral : pas de session à ouvrir, l'énoncé part en une requête au relâchement ; on vérifie seulement la clé
+  if (isMistralModel(store.effectiveTranscription().model)) {
+    if (!(await store.getApiKey('mistral'))) { openSettings(); throw new Error('Aucune clé API Mistral : saisissez-la dans les réglages'); }
+    return;
+  }
   if (rt.isOpen) return;
   const key = await store.getApiKey();
   if (!key) {
@@ -421,7 +427,7 @@ async function startRecording() {
   audioBytes = 0;
   peakLevel = 0;
   pcmChunks = [];
-  rt.clear();
+  if (!isMistralModel(store.effectiveTranscription().model)) rt.clear();
   send('liveText', { text: '', final: false });
   if (barWin) barWin.webContents.send('capture', { cmd: 'start', deviceId: store.settings.transcription.microphoneId });
   setState('listening');
@@ -451,16 +457,23 @@ async function stopRecording() {
   }
   setState('transcribing');
   let transcript;
+  const tr = store.effectiveTranscription();
   try {
-    ({ transcript } = await rt.commit());
-    console.log(`transcription reçue : ${(transcript || '').length} caractères`);
+    if (isMistralModel(tr.model)) {
+      const t0 = Date.now();
+      ({ transcript } = await transcribeMistral(await store.getApiKey('mistral'), { pcm: Buffer.concat(pcmChunks), model: tr.model, keywords: tr.keywords, prompt: tr.prompt, language: (tr.languages || ['fr'])[0] }));
+      console.log(`transcription reçue (Mistral ${tr.model}) : ${(transcript || '').length} caractères en ${Date.now() - t0} ms`);
+    } else {
+      ({ transcript } = await rt.commit());
+      console.log(`transcription reçue : ${(transcript || '').length} caractères`);
+    }
   } catch (e) {
     setState('error', e.message);
     notice('error', e.message);
     return;
   }
   const model = store.effectiveTranscription().model;
-  if (RECORD_DICTATIONS) saveDictationSample({ pcm: Buffer.concat(pcmChunks), seconds, provider: 'openai', model, transcript });
+  if (RECORD_DICTATIONS) saveDictationSample({ pcm: Buffer.concat(pcmChunks), seconds, provider: isMistralModel(model) ? 'mistral' : 'openai', model, transcript });
   pcmChunks = [];
   const usage = store.addUsage({ audioSeconds: seconds, utterances: 1, usd: audioCost(model, seconds) });
   send('usage', usage);
@@ -936,6 +949,15 @@ function setupIpc() {
     if (provider === 'claude-code') { const exe = findClaudeCode(); return exe ? { ok: true, message: `Claude Code trouvé : ${exe}` } : { ok: false, message: 'Claude Code introuvable : installez l’application Claude et connectez-vous' }; }
     const key = await store.getApiKey(provider || 'openai');
     if (!key) return { ok: false, message: 'aucune clé enregistrée' };
+    if (provider === 'mistral') {
+      try {
+        const res = await fetch('https://api.mistral.ai/v1/models', { headers: { Authorization: `Bearer ${key}` } });
+        if (!res.ok) { const j = await res.json().catch(() => ({})); return { ok: false, message: `HTTP ${res.status} ${j.message || j.detail || ''}` }; }
+        const j = await res.json().catch(() => ({}));
+        const voxtral = (j.data || []).map((m) => m.id).filter((id) => /voxtral.*transcribe/.test(id));
+        return { ok: true, message: voxtral.length ? `clé Mistral valide ; modèles : ${voxtral.slice(0, 4).join(', ')}` : 'clé Mistral valide' };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
     if (provider === 'anthropic') {
       try {
         const res = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } });
@@ -971,6 +993,7 @@ function setupIpc() {
 
   ipcMain.on('audio:chunk', (_e, buf) => {
     if (!recording) return;
+    if (isMistralModel(store.effectiveTranscription().model)) { pcmChunks.push(Buffer.from(buf)); audioBytes += buf.byteLength; return; }
     if (RECORD_DICTATIONS) pcmChunks.push(Buffer.from(buf));
     if (!rt.isOpen) return;
     try {
@@ -1014,7 +1037,7 @@ function setupIpc() {
   ipcMain.handle('win:hideBar', () => { if (barWin) barWin.hide(); if (tray) tray.refresh(); });
   ipcMain.handle('app:quit', () => app.quit());
   // liens ouverts dans le navigateur : liste blanche stricte (les fenêtres sont en bac à sable, aucune navigation libre)
-  const EXTERNAL_LINKS = { openaiKeys: 'https://platform.openai.com/api-keys', openaiBilling: 'https://platform.openai.com/settings/organization/billing/overview', anthropicKeys: 'https://console.anthropic.com/settings/keys', repo: 'https://github.com/leceuv/Dictopen' };
+  const EXTERNAL_LINKS = { openaiKeys: 'https://platform.openai.com/api-keys', openaiBilling: 'https://platform.openai.com/settings/organization/billing/overview', anthropicKeys: 'https://console.anthropic.com/settings/keys', mistralKeys: 'https://console.mistral.ai/api-keys', repo: 'https://github.com/leceuv/Dictopen' };
   ipcMain.handle('link:open', (_e, id) => { const url = EXTERNAL_LINKS[String(id)]; if (url) shell.openExternal(url); return !!url; });
   // extension « Dictopen pour Chrome » : copiée hors de l'application (Chrome ne lit pas dans l'archive asar), dossier montré, page des extensions ouverte
   ipcMain.handle('extension:install', async () => {

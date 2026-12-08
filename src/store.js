@@ -205,7 +205,9 @@ class Store {
 
   // provider : 'openai' (transcription, rédaction, correction) ou 'anthropic' (correction avec Claude)
   keyFileFor(provider) {
-    return provider === 'anthropic' ? path.join(this.dir, 'apikey-anthropic.bin') : this.keyFile;
+    if (provider === 'anthropic') return path.join(this.dir, 'apikey-anthropic.bin');
+    if (provider === 'mistral') return path.join(this.dir, 'apikey-mistral.bin');
+    return this.keyFile;
   }
 
   hasApiKey(provider = 'openai') {

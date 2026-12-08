@@ -76,6 +76,15 @@
     <p class="hint" id="keyResult"></p>
   </section>
 
+  <section id="mistralSection" style="display:none">
+    <h2>Clé API Mistral</h2>
+    <p class="hint">Utilisée quand un modèle « Mistral Voxtral » est choisi dans un mode de dictée. Compte sur console.mistral.ai (facturation à l'usage, ≈ 0,004 $ par minute) ; désactivez l'entraînement sur vos données (Admin → Privacy) avant de dicter de vrais courriers. Vos mots-clés et votre contexte sont transmis comme termes à favoriser.</p>
+    <div class="row"><label>Obtenir une clé</label><button class="secondary" id="linkMistralKeys">Ouvrir console.mistral.ai → API keys</button></div>
+    <div class="row"><label>Clé enregistrée</label><span id="mkeyMasked" class="hint">aucune</span><button class="secondary" id="mkeyReveal">Afficher</button></div>
+    <div class="row"><label>Nouvelle clé</label><input type="password" id="mkeyInput" placeholder="clé Mistral" autocomplete="off"><button class="secondary" id="mkeyPaste">Coller</button><button id="mkeySave">Enregistrer</button><button class="secondary" id="mkeyTest">Tester</button></div>
+    <p class="hint" id="mkeyResult"></p>
+  </section>
+
   <section class="usage">
     <h2>Consommation</h2>
     <div class="row"><b id="usageUsd">0,00 $</b><span class="hint" id="usageDetail"></span><span style="flex:1"></span><button class="secondary" id="usageReset">Remettre à zéro</button></div>
@@ -97,6 +106,8 @@
         <option value="gpt-transcribe">gpt-transcribe (après relâchement, 0,0045 $/min)</option>
         <option value="gpt-4o-transcribe">gpt-4o-transcribe (~0,006 $/min, arrêté par OpenAI le 26/02/2027)</option>
         <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe (~0,003 $/min)</option>
+        <option value="voxtral-small-transcribe-3">Mistral Voxtral Small 3 (0,004 $/min, après relâchement)</option>
+        <option value="voxtral-mini-transcribe-3">Mistral Voxtral Mini 3 (0,0035 $/min)</option>
       </select></div>
     <div class="row" id="d_delayRow"><label>Réactivité (gpt-live-transcribe)</label>
       <select id="d_delay"><option value="minimal">minimale</option><option value="low">basse</option><option value="medium">moyenne</option><option value="high">haute (plus précis)</option><option value="xhigh">très haute</option></select></div>
@@ -164,6 +175,8 @@
         <option value="gpt-live-transcribe">gpt-live-transcribe (texte en direct, 0,017 $/min)</option>
         <option value="gpt-4o-transcribe">gpt-4o-transcribe (~0,006 $/min, arrêté par OpenAI le 26/02/2027)</option>
         <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe (~0,003 $/min)</option>
+        <option value="voxtral-small-transcribe-3">Mistral Voxtral Small 3 (0,004 $/min, après relâchement)</option>
+        <option value="voxtral-mini-transcribe-3">Mistral Voxtral Mini 3 (0,0035 $/min)</option>
       </select></div>
     <div class="row" id="c_delayRow"><label>Réactivité (gpt-live-transcribe)</label>
       <select id="c_delay"><option value="minimal">minimale</option><option value="low">basse</option><option value="medium">moyenne</option><option value="high">haute</option><option value="xhigh">très haute</option></select></div>

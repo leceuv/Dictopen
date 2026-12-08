@@ -7,6 +7,8 @@ const TRANSCRIPTION_PER_MINUTE_USD = {
   'gpt-4o-transcribe': 0.006,
   'gpt-4o-mini-transcribe': 0.003,
   'whisper-1': 0.006,
+  'voxtral-small-transcribe-3': 0.004,
+  'voxtral-mini-transcribe-3': 0.0035,
 };
 
 // $ par million de jetons (entrée, sortie)
