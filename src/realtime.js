@@ -76,7 +76,7 @@ class RealtimeTranscriber extends EventEmitter {
       if (t.keywords && t.keywords.length) transcription.keywords = t.keywords;
     } else {
       const ctx = [t.prompt, t.keywords && t.keywords.length ? 'Vocabulaire : ' + t.keywords.join(', ') + '.' : ''].filter(Boolean).join(' ');
-      if (ctx) transcription.prompt = ctx.slice(0, 2000);
+      if (ctx) transcription.prompt = ctx.length > 1024 ? ctx.slice(0, ctx.lastIndexOf(',', 1020)) + '.' : ctx; // limite OpenAI : 1024 caractères
     }
     // « languages » n'est accepté que par les modèles gpt-transcribe / gpt-live-transcribe
     if (t.languages && t.languages.length && /^gpt-(live-)?transcribe$/.test(t.model)) transcription.languages = t.languages;
