@@ -36,7 +36,7 @@ La barre flottante reste au-dessus des autres fenêtres (déplaçable, masquable
 - Placez le curseur dans l'application cible (Word, Lifen…).
 - **SpeechMike** : maintenez **Record** et parlez ; au relâchement, la phrase est collée. **Sans SpeechMike** : appuyez sur la touche affichée dans la barre (par défaut la touche `\` / `` ` `` à gauche de Retour) pour démarrer, puis à nouveau pour arrêter.
 - « virgule », « point », « point à la ligne », « nouveau paragraphe » sont convertis automatiquement.
-- Relâcher le bouton ne termine pas la phrase : si vous reprenez dans les 3 secondes, la dictée continue sans point ni majuscule ; sinon le point est ajouté.
+- Relâcher le bouton ne termine pas la phrase : si vous reprenez dans les 3 secondes, le point ajouté par le moteur est effacé et la dictée continue en minuscule.
 
 **Mode Courrier** (étiquette dans la barre, ⌃⌥M ou F4 du SpeechMike)
 - Dictez toute la consultation : Record = marche/arrêt, plusieurs prises possibles ; le brouillon s'affiche dans la barre.

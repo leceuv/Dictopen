@@ -9,6 +9,7 @@ const UTF8_ENV = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
 
 const KEY_SPACE = 49;
 const KEY_RETURN = 36;
+const KEY_DELETE = 51; // retour arrière
 
 function delay(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -90,8 +91,8 @@ function runPowerShell(script) {
 }
 
 // Windows : attend le relâchement de Ctrl/Alt/Win puis envoie Ctrl+V (et les espaces / retours finaux en touches)
-async function pasteOnWindows(body, trailing) {
-  let keys = body ? '^v' : '';
+async function pasteOnWindows(body, trailing, backspaces = 0) {
+  let keys = '{BS}'.repeat(backspaces) + (body ? '^v' : '');
   for (const ch of trailing) keys += ch === ' ' ? ' ' : '{ENTER}';
   if (!keys) return;
   const script = `
@@ -115,10 +116,11 @@ async function pasteIntoActiveApp(text, opts = {}) {
   try {
     if (IS_WIN) {
       if (body) await clipboard.writeText(body);
-      await pasteOnWindows(body, trailing);
+      await pasteOnWindows(body, trailing, opts.backspaces || 0);
       return;
     }
     let script = WAIT_MODIFIERS;
+    for (let i = 0; i < (opts.backspaces || 0); i++) script += `\ntell application "System Events" to key code ${KEY_DELETE}\ndelay 0.03`;
     if (body) {
       await clipboard.writeText(body);
       script += '\ntell application "System Events" to keystroke "v" using command down';

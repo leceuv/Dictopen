@@ -1,8 +1,8 @@
 'use strict';
 // Continuité entre énoncés (dictée directe). Chaque relâchement du bouton envoie un morceau seul au moteur, qui le
 // termine presque toujours par un point et commence le suivant par une majuscule, même au milieu d'une phrase.
-// On retient donc le point final au lieu de le coller : si la dictée reprend vite, c'est la même phrase (pas de point,
-// première lettre en minuscule) ; sinon le point est collé devant le morceau suivant.
+// Si la dictée reprend vite après un morceau terminé par un point, c'est la même phrase : le point est effacé et la
+// première lettre passe en minuscule.
 
 const ABREV = /\b(etc|cf|Dr|Pr|Mme|Mr|M|av|apr|J-C|vs)\.$/i;
 
@@ -19,17 +19,13 @@ function lowerFirst(text, keywords) {
   return m[1] + m[2].toLowerCase() + text.slice(m[1].length + 1);
 }
 
-// text : morceau à coller (déjà corrigé) ; pending : vrai si le morceau précédent avait un point retenu ;
-// gapMs : délai entre la fin du collage précédent et le nouvel appui. Retourne { paste, pending }.
-function joinUtterance(text, { pending = false, gapMs = Infinity, thresholdMs = 3000, keywords = [] } = {}) {
-  let t = text;
-  let hold = false;
-  if (/[^.]\.$/.test(t) && !ABREV.test(t)) { t = t.slice(0, -1); hold = true; }
-  if (pending) {
-    if (gapMs <= thresholdMs) t = lowerFirst(t, keywords);
-    else t = /^\s*\n/.test(t) ? '.' + t : '. ' + t.replace(/^\s+/, '');
-  }
-  return { paste: t, pending: hold };
+// text : morceau à coller (déjà corrigé) ; continuing : la dictée a repris peu après un morceau terminé par un point
+// automatique. Le point est collé tout de suite (on le voit) ; s'il y a reprise, il est effacé (un retour arrière)
+// et le nouveau morceau commence en minuscule. Retourne { paste, backspaces, endsWithPeriod }.
+function joinUtterance(text, { continuing = false, keywords = [] } = {}) {
+  const endsWithPeriod = /[^.]\.$/.test(text) && !ABREV.test(text);
+  if (!continuing) return { paste: text, backspaces: 0, endsWithPeriod };
+  return { paste: lowerFirst(text, keywords), backspaces: 1, endsWithPeriod };
 }
 
 module.exports = { joinUtterance, lowerFirst };

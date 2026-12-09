@@ -39,25 +39,18 @@ let audioBytes = 0; // octets PCM16 24 kHz envoyés pour l'énoncé en cours (48
 let peakLevel = 0; // niveau crête observé pendant l'énoncé (0..1) : détection de silence
 let lastInjected = '';
 let lastText = '';
-// point final retenu (voir continuity.js) : vrai tant que la phrase peut continuer ; collé par periodTimer sinon
+// continuité (voir continuity.js) : le dernier collage finit par un point automatique ; une reprise dans le délai l'efface
 let periodPending = false;
-let continuing = false; // l'énoncé en cours a commencé alors qu'un point était retenu : même phrase
+let continuing = false; // l'énoncé en cours a commencé dans le délai : même phrase
 let periodTimer = null;
 function continuityMs() { return Number(store.settings.direct.continuityMs) || 3000; }
 function clearPendingPeriod() { clearTimeout(periodTimer); periodTimer = null; periodPending = false; continuing = false; }
-// retient le point final ; il est collé si aucune dictée ne reprend dans le délai
 function holdPeriod() {
   clearTimeout(periodTimer);
   periodPending = true;
-  periodTimer = setTimeout(async () => {
-    periodTimer = null;
-    if (!periodPending || recording) return;
-    periodPending = false;
-    console.log('continuité : fin de phrase, point collé');
-    await pasteText('.', { raw: true });
-  }, continuityMs());
+  periodTimer = setTimeout(() => { periodTimer = null; periodPending = false; }, continuityMs());
 }
-// énoncé abandonné (trop court, silence, rien entendu, erreur) : le point retenu avant lui reste dû
+// énoncé abandonné (trop court, silence, rien entendu, erreur) : le point déjà collé reste, la fenêtre de reprise aussi
 function restorePeriod() { if (continuing && !recording) { continuing = false; holdPeriod(); } }
 let draft = ''; // mode courrier : dictée accumulée (brute)
 let lastLetter = ''; // mode courrier : dernier courrier rédigé (pour les corrections)
@@ -558,18 +551,20 @@ async function processTranscript(raw) {
   lastText = text;
   send('liveText', { text, final: true });
   if (store.settings.direct.holdFinalPeriod === false) { await pasteText(text); return; }
-  const j = joinUtterance(text, { pending: continuing, gapMs: 0, keywords: store.settings.transcription.keywords });
+  const cont = continuing && /\.$/.test(lastInjected);
+  const j = joinUtterance(text, { continuing: cont, keywords: store.settings.transcription.keywords });
   continuing = false;
   if (!j.paste.trim()) return;
-  const ok = await pasteText(j.paste);
-  if (ok && j.pending && !recording) holdPeriod();
-  else if (ok && j.pending && recording) {
+  if (cont) { lastInjected = lastInjected.slice(0, -1); console.log('continuité : même phrase, point effacé'); }
+  const ok = await pasteText(j.paste, { backspaces: j.backspaces });
+  if (ok && j.endsWithPeriod && !recording) holdPeriod();
+  else if (ok && j.endsWithPeriod && recording) if (ok && j.pending && recording) {
     // un nouvel appui a déjà commencé pendant la transcription : il continue la phrase
     continuing = true;
   }
 }
 
-async function pasteText(text, { raw = false } = {}) {
+async function pasteText(text, { raw = false, backspaces = 0 } = {}) {
   // Si une de nos fenêtres a le focus (réglages), on ne colle pas : on copie.
   const focused = BrowserWindow.getFocusedWindow();
   if (focused) {
@@ -585,7 +580,7 @@ async function pasteText(text, { raw = false } = {}) {
   }
   try {
     console.log(`collage : ${toPaste.length} caractères`);
-    await pasteIntoActiveApp(toPaste, store.settings.injection);
+    await pasteIntoActiveApp(toPaste, { ...store.settings.injection, backspaces });
     console.log('collage : réussi');
     lastInjected = toPaste;
     setState('idle');
