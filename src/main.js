@@ -6,7 +6,7 @@ const { RealtimeTranscriber } = require('./realtime');
 const { writeLetter, correctText, findClaudeCode } = require('./redaction');
 const { LocalApi } = require('./local-api');
 const { applyLocalPunctuation } = require('./punctuation');
-const { pasteIntoActiveApp, pressHotkey, copySelectionNow, withTargetApp } = require('./inject');
+const { pasteIntoActiveApp, msSinceUserInput, pressHotkey, copySelectionNow, withTargetApp } = require('./inject');
 const { audioCost, textCost } = require('./pricing');
 const { correctTranscript } = require('./corrections');
 const { wavFromPcm16 } = require('./wav');
@@ -42,6 +42,8 @@ let lastText = '';
 // continuité (voir continuity.js) : le dernier collage finit par un point automatique ; une reprise dans le délai l'efface
 let periodPending = false;
 let continuing = false; // l'énoncé en cours a commencé dans le délai : même phrase
+let lastTypedAt = 0; // fin des frappes simulées du dernier collage
+let untouched = null; // promesse : vrai si l'utilisateur n'a touché ni clavier ni souris depuis le dernier collage
 let periodTimer = null;
 function continuityMs() { return Number(store.settings.direct.continuityMs) || 3000; }
 function clearPendingPeriod() { clearTimeout(periodTimer); periodTimer = null; periodPending = false; continuing = false; }
@@ -441,6 +443,11 @@ async function startRecording() {
   console.log('dictée : début');
   // reprise avant que le point retenu soit collé : le nouveau morceau continue la même phrase
   continuing = periodPending;
+  // un retour à la ligne, un clic, une frappe depuis le dernier collage : ce n'est plus la même phrase
+  if (continuing) {
+    const since = Date.now() - lastTypedAt;
+    untouched = msSinceUserInput().then((idle) => idle != null && idle + 300 >= since, () => false);
+  }
   clearTimeout(periodTimer); periodTimer = null; periodPending = false;
   recording = true;
   audioBytes = 0;
@@ -551,7 +558,8 @@ async function processTranscript(raw) {
   lastText = text;
   send('liveText', { text, final: true });
   if (store.settings.direct.holdFinalPeriod === false) { await pasteText(text); return; }
-  const cont = continuing && /\.$/.test(lastInjected);
+  let cont = continuing && /\.$/.test(lastInjected);
+  if (cont) { cont = !!(await untouched); if (!cont) console.log('continuité : clavier ou souris utilisés entre-temps, phrase non fusionnée'); }
   const j = joinUtterance(text, { continuing: cont, keywords: store.settings.transcription.keywords });
   continuing = false;
   if (!j.paste.trim()) return;
@@ -561,6 +569,7 @@ async function processTranscript(raw) {
   else if (ok && j.endsWithPeriod && recording) if (ok && j.pending && recording) {
     // un nouvel appui a déjà commencé pendant la transcription : il continue la phrase
     continuing = true;
+    untouched = Promise.resolve(true);
   }
 }
 
@@ -580,7 +589,7 @@ async function pasteText(text, { raw = false, backspaces = 0 } = {}) {
   }
   try {
     console.log(`collage : ${toPaste.length} caractères`);
-    await pasteIntoActiveApp(toPaste, { ...store.settings.injection, backspaces });
+    lastTypedAt = (await pasteIntoActiveApp(toPaste, { ...store.settings.injection, backspaces })) || Date.now();
     console.log('collage : réussi');
     lastInjected = toPaste;
     setState('idle');

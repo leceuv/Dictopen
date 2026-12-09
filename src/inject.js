@@ -117,7 +117,7 @@ async function pasteIntoActiveApp(text, opts = {}) {
     if (IS_WIN) {
       if (body) await clipboard.writeText(body);
       await pasteOnWindows(body, trailing, opts.backspaces || 0);
-      return;
+      return Date.now();
     }
     let script = WAIT_MODIFIERS;
     for (let i = 0; i < (opts.backspaces || 0); i++) script += `\ntell application "System Events" to key code ${KEY_DELETE}\ndelay 0.03`;
@@ -130,6 +130,7 @@ async function pasteIntoActiveApp(text, opts = {}) {
       script += `\ntell application "System Events" to key code ${ch === ' ' ? KEY_SPACE : KEY_RETURN}`;
     }
     await runOsa(script);
+    return Date.now(); // fin des frappes simulées
   } finally {
     await delay(afterDelay);
     await restoreClipboard(saved);
@@ -289,4 +290,25 @@ async function pressHotkey(accelerator) {
   await runOsa(script);
 }
 
-module.exports = { pasteIntoActiveApp, pressHotkey, copySelection, copySelectionNow, withTargetApp, frontmostApp };
+// Temps écoulé (ms) depuis la dernière action clavier ou souris de l'utilisateur, ou null si inconnu.
+function msSinceUserInput() {
+  return new Promise((resolve) => {
+    if (IS_WIN) {
+      const script = `Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Idle { [StructLayout(LayoutKind.Sequential)] struct LII { public uint cbSize; public uint dwTime; }
+[DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
+public static uint Ms() { var l = new LII(); l.cbSize = 8; GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.dwTime; } }
+'@
+[Idle]::Ms()`;
+      runPowerShell(script).then((out) => { const n = parseInt(String(out).trim(), 10); resolve(Number.isFinite(n) ? n : null); }, () => resolve(null));
+    } else {
+      execFile('/usr/sbin/ioreg', ['-c', 'IOHIDSystem', '-d', '4'], { encoding: 'utf8', timeout: 3000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
+        const m = !err && /"HIDIdleTime" = (\d+)/.exec(out || '');
+        resolve(m ? Number(m[1]) / 1e6 : null);
+      });
+    }
+  });
+}
+
+module.exports = { msSinceUserInput, pasteIntoActiveApp, pressHotkey, copySelection, copySelectionNow, withTargetApp, frontmostApp };
