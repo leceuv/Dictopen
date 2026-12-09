@@ -13,7 +13,7 @@ const DEFAULTS = {
     delay: 'low',
     localPunctuation: true, // « virgule », « point à la ligne »… convertis localement
     recordButtonMode: 'pressed', // appuyer-parler
-    holdFinalPeriod: true, // point final retenu entre deux appuis (même phrase si reprise rapide)
+    holdFinalPeriod: false, // fusion de deux appuis rapprochés en une phrase (désactivée : une reprise rapide = nouvelle phrase)
     continuityMs: 3000,
   },
   courrier: {
