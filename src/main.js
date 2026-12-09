@@ -11,6 +11,7 @@ const { audioCost, textCost } = require('./pricing');
 const { correctTranscript } = require('./corrections');
 const { wavFromPcm16 } = require('./wav');
 const { isMistralModel, transcribeMistral } = require('./mistral');
+const { joinUtterance } = require('./continuity');
 const { pseudonymiser, restaurer } = require('../extension/pseudo'); // masquage local des identifiants avant correction
 
 app.setName('Dictopen');
@@ -38,6 +39,26 @@ let audioBytes = 0; // octets PCM16 24 kHz envoyés pour l'énoncé en cours (48
 let peakLevel = 0; // niveau crête observé pendant l'énoncé (0..1) : détection de silence
 let lastInjected = '';
 let lastText = '';
+// point final retenu (voir continuity.js) : vrai tant que la phrase peut continuer ; collé par periodTimer sinon
+let periodPending = false;
+let continuing = false; // l'énoncé en cours a commencé alors qu'un point était retenu : même phrase
+let periodTimer = null;
+function continuityMs() { return Number(store.settings.direct.continuityMs) || 3000; }
+function clearPendingPeriod() { clearTimeout(periodTimer); periodTimer = null; periodPending = false; continuing = false; }
+// retient le point final ; il est collé si aucune dictée ne reprend dans le délai
+function holdPeriod() {
+  clearTimeout(periodTimer);
+  periodPending = true;
+  periodTimer = setTimeout(async () => {
+    periodTimer = null;
+    if (!periodPending || recording) return;
+    periodPending = false;
+    console.log('continuité : fin de phrase, point collé');
+    await pasteText('.', { raw: true });
+  }, continuityMs());
+}
+// énoncé abandonné (trop court, silence, rien entendu, erreur) : le point retenu avant lui reste dû
+function restorePeriod() { if (continuing && !recording) { continuing = false; holdPeriod(); } }
 let draft = ''; // mode courrier : dictée accumulée (brute)
 let lastLetter = ''; // mode courrier : dernier courrier rédigé (pour les corrections)
 let micStatus = { connected: false, name: '' };
@@ -379,6 +400,7 @@ function newDraft() {
   draft = '';
   lastLetter = '';
   lastInjected = '';
+  clearPendingPeriod();
   sendDraft();
   setState(state === 'listening' ? state : 'idle', 'nouveau courrier');
 }
@@ -424,6 +446,9 @@ async function startRecording() {
   }
   setRecordLed(true);
   console.log('dictée : début');
+  // reprise avant que le point retenu soit collé : le nouveau morceau continue la même phrase
+  continuing = periodPending;
+  clearTimeout(periodTimer); periodTimer = null; periodPending = false;
   recording = true;
   audioBytes = 0;
   peakLevel = 0;
@@ -447,6 +472,7 @@ async function stopRecording() {
     rt.clear();
     pcmChunks = [];
     setState('idle', 'trop court');
+    restorePeriod();
     return;
   }
   if (peakLevel < SILENCE_PEAK) {
@@ -454,6 +480,7 @@ async function stopRecording() {
     rt.clear();
     pcmChunks = [];
     setState('idle', 'silence');
+    restorePeriod();
     return;
   }
   setState('transcribing');
@@ -471,6 +498,7 @@ async function stopRecording() {
   } catch (e) {
     setState('error', e.message);
     notice('error', e.message);
+    restorePeriod();
     return;
   }
   const model = store.effectiveTranscription().model;
@@ -505,10 +533,11 @@ function stripForeignScripts(s) {
 
 async function processTranscript(raw) {
   let text = stripForeignScripts((raw || '').trim()).replace(/\s{2,}/g, ' ').trim();
-  if (!text) { setState('idle', 'rien entendu'); return; }
+  if (!text) { setState('idle', 'rien entendu'); restorePeriod(); return; }
   if (looksLikePromptEcho(text, store.settings.transcription.prompt) || looksLikeHallucination(text)) {
     console.log('transcription ignorée : écho du contexte ou hallucination (pas de parole)');
     setState('idle', 'rien entendu');
+    restorePeriod();
     return;
   }
 
@@ -528,7 +557,16 @@ async function processTranscript(raw) {
   completeDictationSample(text);
   lastText = text;
   send('liveText', { text, final: true });
-  await pasteText(text);
+  if (store.settings.direct.holdFinalPeriod === false) { await pasteText(text); return; }
+  const j = joinUtterance(text, { pending: continuing, gapMs: 0, keywords: store.settings.transcription.keywords });
+  continuing = false;
+  if (!j.paste.trim()) return;
+  const ok = await pasteText(j.paste);
+  if (ok && j.pending && !recording) holdPeriod();
+  else if (ok && j.pending && recording) {
+    // un nouvel appui a déjà commencé pendant la transcription : il continue la phrase
+    continuing = true;
+  }
 }
 
 async function pasteText(text, { raw = false } = {}) {
@@ -551,6 +589,7 @@ async function pasteText(text, { raw = false } = {}) {
     console.log('collage : réussi');
     lastInjected = toPaste;
     setState('idle');
+    return true;
   } catch (e) {
     console.error('collage : échec', e.message || e);
     clipboard.writeText(text);

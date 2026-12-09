@@ -13,6 +13,8 @@ const DEFAULTS = {
     delay: 'low',
     localPunctuation: true, // « virgule », « point à la ligne »… convertis localement
     recordButtonMode: 'pressed', // appuyer-parler
+    holdFinalPeriod: true, // point final retenu entre deux appuis (même phrase si reprise rapide)
+    continuityMs: 3000,
   },
   courrier: {
     transcriptionModel: 'gpt-transcribe',
