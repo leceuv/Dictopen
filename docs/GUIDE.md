@@ -35,7 +35,7 @@ La barre flottante reste au-dessus des autres fenêtres (déplaçable, masquable
 **Mode Dictée directe** (par défaut)
 - Placez le curseur dans l'application cible (Word, Lifen…).
 - **SpeechMike** : maintenez **Record** et parlez ; au relâchement, la phrase est collée. **Sans SpeechMike** : appuyez sur la touche affichée dans la barre (par défaut la touche `\` / `` ` `` à gauche de Retour) pour démarrer, puis à nouveau pour arrêter.
-- « virgule », « point », « point à la ligne », « nouveau paragraphe » sont convertis automatiquement.
+- « virgule », « point », « point final », « nouvelle phrase », « point à la ligne », « nouveau paragraphe » sont convertis automatiquement. Avec Voxtral, préférez « point final » : un « point » seul devient un point que Dictopen ne distingue pas de ceux que le moteur ajoute.
 
 **Mode Courrier** (étiquette dans la barre, ⌃⌥M ou F4 du SpeechMike)
 - Dictez toute la consultation : Record = marche/arrêt, plusieurs prises possibles ; le brouillon s'affiche dans la barre.

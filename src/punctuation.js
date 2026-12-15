@@ -7,6 +7,9 @@
 const POINT_NOUN_NEXT = /^(d['’]appui|d['’]injection|d['’]entrée|de\s+(ponction|départ|vue|repère|compression|côté|suture|fixation)|douloureux|douloureuse|fixe|sensible|précis|important|gâchette)\b/i;
 
 const RULES = [
+  // commandes de fin de phrase gardées en toutes lettres par Voxtral (qui change un « point » seul en « . » indiscernable)
+  [/[,.]?\s*\bpoint\s+final\b[\s,.]*/gi, '. '],
+  [/[,.]?\s*\bnouvelle\s+phrase\b[\s,.:]*/gi, '. '],
   [/\s*\b(?:point|retour|aller)\s+à\s+la\s+ligne\b[\s.,]*/gi, '.\n'],
   [/[,.]?\s*\bà\s+la\s+ligne\b[\s.,]*/gi, '\n'],
   [/[,.]?\s*\bnouveau\s+paragraphe\b[\s.,]*/gi, '.\n\n'],
