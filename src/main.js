@@ -12,6 +12,9 @@ const { correctTranscript } = require('./corrections');
 const { wavFromPcm16 } = require('./wav');
 const { isMistralModel, transcribeMistral } = require('./mistral');
 const { joinUtterance, stripInnerPeriods, stripFinalPeriod } = require('./continuity');
+const { compressPauses, tailSlice } = require('./pauses');
+const { finalPointSpoken } = require('./finalpoint');
+let finalPoint = null; // « point » dit en fin d'énoncé (dictée directe Voxtral, points dictés seulement) : true / false / null
 const { pseudonymiser, restaurer } = require('../extension/pseudo'); // masquage local des identifiants avant correction
 
 app.setName('Dictopen');
@@ -489,8 +492,16 @@ async function stopRecording() {
   try {
     if (isMistralModel(tr.model)) {
       const t0 = Date.now();
-      ({ transcript } = await transcribeMistral(await store.getApiKey('mistral'), { pcm: Buffer.concat(pcmChunks), model: tr.model, keywords: tr.keywords, prompt: tr.prompt, language: (tr.languages || ['fr'])[0] }));
-      console.log(`transcription reçue (Mistral ${tr.model}) : ${(transcript || '').length} caractères en ${Date.now() - t0} ms`);
+      const pcmAll = Buffer.concat(pcmChunks);
+      // points dictés seulement : pauses raccourcies (Voxtral ne pose plus de point sur un silence) et, en parallèle,
+      // vérification du « point » final sur la dernière seconde
+      const pointsDictes = store.settings.mode === 'direct' && store.settings.direct.spokenPeriodsOnly;
+      finalPoint = null;
+      const pFin = pointsDictes ? store.getApiKey().then((k) => finalPointSpoken(k, tailSlice(pcmAll, 24000))).catch(() => null) : Promise.resolve(null);
+      const pcmEnvoi = pointsDictes ? compressPauses(pcmAll, 24000) : pcmAll;
+      ({ transcript } = await transcribeMistral(await store.getApiKey('mistral'), { pcm: pcmEnvoi, model: tr.model, keywords: tr.keywords, prompt: tr.prompt, language: (tr.languages || ['fr'])[0] }));
+      finalPoint = await pFin;
+      console.log(`transcription reçue (Mistral ${tr.model}) : ${(transcript || '').length} caractères en ${Date.now() - t0} ms${pointsDictes ? `, audio ${(pcmEnvoi.length / 48000).toFixed(1)}/${(pcmAll.length / 48000).toFixed(1)} s, point final ${finalPoint === null ? 'inconnu' : finalPoint ? 'dit' : 'non dit'}` : ''}`);
     } else {
       ({ transcript } = await rt.commit());
       console.log(`transcription reçue : ${(transcript || '').length} caractères`);
@@ -553,7 +564,14 @@ async function processTranscript(raw) {
   }
 
   // mode dictée directe
-  if (store.settings.direct.spokenPeriodsOnly) text = stripFinalPeriod(stripInnerPeriods(text, store.settings.transcription.keywords));
+  if (store.settings.direct.spokenPeriodsOnly) {
+    // Voxtral (pauses raccourcies) : points internes gardés ; point final seulement si « point » a été dit.
+    // Autres moteurs : points internes retirés aussi (pas de pauses raccourcies).
+    if (!isMistralModel(store.effectiveTranscription().model)) text = stripInnerPeriods(text, store.settings.transcription.keywords);
+    if (finalPoint === true) { if (!/[.!?…]$/.test(text.trim())) text = text.trim() + '.'; }
+    else text = stripFinalPeriod(text);
+    finalPoint = null;
+  }
   if (store.settings.direct.localPunctuation) text = applyLocalPunctuation(text);
   completeDictationSample(text);
   lastText = text;
@@ -1275,7 +1293,12 @@ async function runBatch(dir) {
       try {
         const t0 = Date.now();
         const cv = cfgVariante(v);
-        const r = await transcribeMistral(mkey, { pcm: fs.readFileSync(path.join(dir, f)).subarray(44), model: v.model, keywords: cv.keywords, prompt: cv.prompt, language: (base.languages || ['fr'])[0] });
+        let pcmV = fs.readFileSync(path.join(dir, f)).subarray(44);
+        if (v.tail) { pcmV = tailSlice(pcmV, 24000); if (!pcmV) { results[v.id] = ''; fs.writeFileSync(out, JSON.stringify(results, null, 2)); done++; continue; } }
+        else if (v.compress) pcmV = compressPauses(pcmV, 24000);
+        // diagnostic : un court enregistrement ajouté après la parole (v.append = chemin d'un WAV 24 kHz mono)
+        if (v.append) pcmV = Buffer.concat([pcmV, Buffer.alloc(24000 * 2 * 0.15), fs.readFileSync(v.append).subarray(44)]);
+        const r = await transcribeMistral(mkey, { pcm: pcmV, model: v.model, keywords: cv.keywords, prompt: cv.prompt, language: (base.languages || ['fr'])[0] });
         results[v.id] = r.transcript; results[v.id + '_ms'] = Date.now() - t0;
       } catch (e) { results[v.id] = null; results[v.id + '_error'] = e.message; }
       fs.writeFileSync(out, JSON.stringify(results, null, 2));
@@ -1296,7 +1319,9 @@ async function runBatch(dir) {
       try { results = JSON.parse(fs.readFileSync(out, 'utf8')); } catch {}
       if (results[v.id] !== undefined) { done++; continue; }
       try {
-        const pcm = fs.readFileSync(path.join(dir, f)).subarray(44);
+        let pcm = fs.readFileSync(path.join(dir, f)).subarray(44);
+        if (v.tail) pcm = tailSlice(pcm, 24000) || Buffer.alloc(0);
+        else if (v.compress) pcm = compressPauses(pcm, 24000);
         rtb.clear();
         for (let off = 0; off < pcm.length; off += 4800) rtb.appendAudio(pcm.subarray(off, Math.min(off + 4800, pcm.length)));
         const t0 = Date.now();
