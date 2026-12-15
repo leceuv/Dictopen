@@ -1244,7 +1244,19 @@ async function runBatch(dir) {
   const base = store.settings.transcription;
   const prompt = [base.prompt, ...(base.keywords || [])].filter(Boolean).join(' ');
   console.log(`lot : ${files.length} fichiers dans ${dir}`);
-  const variants = [
+  // DICTOPEN_BATCH_VARIANTS='[{"id":"t-sansmots","model":"gpt-transcribe","keywords":false,"prompt":false,"noise":null}]'
+  // remplace la liste par défaut (diagnostic : effet des mots-clés, du contexte, de la réduction de bruit)
+  let variantesEnv = null;
+  try { variantesEnv = process.env.DICTOPEN_BATCH_VARIANTS ? JSON.parse(process.env.DICTOPEN_BATCH_VARIANTS) : null; } catch { console.error('lot : DICTOPEN_BATCH_VARIANTS illisible'); }
+  const cfgVariante = (v) => ({
+    ...base,
+    model: v.model,
+    delay: v.delay,
+    keywords: v.keywords === false ? [] : Array.isArray(v.keywords) ? v.keywords : base.keywords,
+    prompt: v.prompt === false ? '' : typeof v.prompt === 'string' ? v.prompt : base.prompt,
+    noiseReduction: v.noise === undefined ? base.noiseReduction : v.noise,
+  });
+  const variants = Array.isArray(variantesEnv) ? variantesEnv : [
     { id: 'transcribe', model: 'gpt-transcribe' },
     { id: '4o-transcribe', model: 'gpt-4o-transcribe' },
     { id: 'voxtral-small', model: 'voxtral-small-transcribe-3' },
@@ -1262,7 +1274,8 @@ async function runBatch(dir) {
       if (results[v.id] !== undefined && results[v.id] !== null) { done++; continue; }
       try {
         const t0 = Date.now();
-        const r = await transcribeMistral(mkey, { pcm: fs.readFileSync(path.join(dir, f)).subarray(44), model: v.model, keywords: base.keywords, prompt: base.prompt, language: (base.languages || ['fr'])[0] });
+        const cv = cfgVariante(v);
+        const r = await transcribeMistral(mkey, { pcm: fs.readFileSync(path.join(dir, f)).subarray(44), model: v.model, keywords: cv.keywords, prompt: cv.prompt, language: (base.languages || ['fr'])[0] });
         results[v.id] = r.transcript; results[v.id + '_ms'] = Date.now() - t0;
       } catch (e) { results[v.id] = null; results[v.id + '_error'] = e.message; }
       fs.writeFileSync(out, JSON.stringify(results, null, 2));
@@ -1274,7 +1287,7 @@ async function runBatch(dir) {
     const rtb = new RealtimeTranscriber();
     rtb.on('error', (e) => console.warn(`lot ${v.id} :`, e.message));
     try {
-      await rtb.connect(key, { transcription: { ...base, model: v.model, delay: v.delay } });
+      await rtb.connect(key, { transcription: cfgVariante(v) });
     } catch (e) { console.error(`lot ${v.id} : connexion impossible`, e.message); continue; }
     let done = 0;
     for (const f of files) {
@@ -1293,7 +1306,7 @@ async function runBatch(dir) {
       } catch (e) {
         results[v.id] = null;
         results[v.id + '_error'] = e.message;
-        if (!rtb.isOpen) { try { await rtb.connect(key, { transcription: { ...base, model: v.model, delay: v.delay } }); } catch {} }
+        if (!rtb.isOpen) { try { await rtb.connect(key, { transcription: cfgVariante(v) }); } catch {} }
       }
       fs.writeFileSync(out, JSON.stringify(results, null, 2));
       done++;
