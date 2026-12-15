@@ -28,4 +28,17 @@ function joinUtterance(text, { continuing = false, keywords = [] } = {}) {
   return { paste: lowerFirst(text, keywords), backspaces: 1, endsWithPeriod };
 }
 
-module.exports = { joinUtterance, lowerFirst };
+// Points posés par le moteur à l intérieur d’un énoncé (souvent sur une simple pause) : retirés, le mot suivant repasse
+// en minuscule. Le point final, les ? et !, les abréviations (Dr., etc.) et les décimales sont conservés ; un « point »
+// dit à voix haute reste un mot à ce stade et sera converti ensuite par la ponctuation locale.
+function stripInnerPeriods(text, keywords = []) {
+  return text.replace(/(\S+)\.(\s+)(?=\S)/g, (m, before, sp, offset, whole) => {
+    if (ABREV.test(before + ".")) return m;
+    const rest = whole.slice(offset + m.length);
+    const low = lowerFirst(rest, keywords);
+    if (low === rest) return before + sp; // sigle ou nom propre : on garde la majuscule
+    return before + sp + "\u0000"; // marque : première lettre à abaisser
+  }).replace(/\u0000(\p{Lu})/gu, (m, c) => c.toLowerCase());
+}
+
+module.exports = { joinUtterance, lowerFirst, stripInnerPeriods };
