@@ -588,16 +588,19 @@ function remplacerVariables(ops, vides, blocs = [], runs = [], opts = {}) {
           else seq.push({ type: "texte", keys: [{ key: node.key, len: node.text.length }], texte: node.text });
         } else {
           const el = document.querySelector(`[data-slate-void][data-key="${node.key}"]`);
-          const classe = (r.voids && r.voids[node.key]) || (el && el.getAttribute("data-correcteur-var")) || "coche";
+          let classe = (r.voids && r.voids[node.key]) || (el && el.getAttribute("data-correcteur-var")) || "coche";
+          // seules les cases qui ont reçu un marqueur à la capture découpent le texte ; les autres (réponse faite
+          // d'espaces, variable non reconnue) restent en place sans compter
+          if (Array.isArray(r.marques) && classe !== "vide" && !r.marques.includes(node.key)) classe = "inerte";
           seq.push({ type: "void", key: node.key, classe });
-          if (classe !== "vide") seq.push({ type: "texte", keys: [], texte: "" }); // run (éventuellement vide) après chaque variable gardée
+          if (classe !== "vide" && classe !== "inerte") seq.push({ type: "texte", keys: [], texte: "" }); // run (éventuellement vide) après chaque variable gardée
         }
       }
       if (!seq.length || seq[0].type !== "texte") seq.unshift({ type: "texte", keys: [], texte: "" });
       // fusionne les runs séparés par une case vide (elle disparaît)
       const seq2 = [];
       for (const x of seq) {
-        if (x.type === "void" && x.classe === "vide") continue;
+        if (x.type === "void" && (x.classe === "vide" || x.classe === "inerte")) continue;
         const d = seq2[seq2.length - 1];
         if (x.type === "texte" && d && d.type === "texte") { d.keys.push(...x.keys); d.texte += x.texte; } else seq2.push(x);
       }
@@ -943,18 +946,20 @@ async function lancer(tabId, frameId, { auto = false } = {}) {
     for (const p of cap.parties) {
       if (mixtes.has(p.bloc) && p.s !== "\n") {
         if (!paraCourant || paraCourant.cle !== p.bloc) {
-          paraCourant = { cle: p.bloc, s: "", coches: [], donnees: [], items: [] };
+          paraCourant = { cle: p.bloc, s: "", coches: [], donnees: [], items: [], marques: [] };
           paras.push(paraCourant);
           morceaux.push({ t: "para", i: paras.length - 1, cle: p.bloc });
         }
         if (p.t === "vide") { paraCourant.s += "[vide]"; paraCourant.items.push({ t: "vide" }); }
-        else if (p.t === "donnee") { paraCourant.donnees.push(p.s); paraCourant.s += `[D${paraCourant.donnees.length}]`; paraCourant.items.push({ t: "donnee", s: p.s }); }
+        else if (p.t === "donnee") { paraCourant.donnees.push(p.s); paraCourant.s += `[D${paraCourant.donnees.length}]`; paraCourant.items.push({ t: "donnee", s: p.s }); paraCourant.marques.push(p.cle); }
         else if (p.t === "libre") {
           const seg = nouveauSegment(p);
-          if (seg) { paraCourant.s += `[L${seg.i + 1}]`; paraCourant.items.push({ t: "libre", seg }); }
+          if (seg) { paraCourant.s += `[L${seg.i + 1}]`; paraCourant.items.push({ t: "libre", seg }); paraCourant.marques.push(p.cle); }
+          // réponse faite d'espaces seulement : pas de marqueur, la case reste telle quelle (« inerte » au remplacement)
+          else if (p.cle) paraCourant.items.push({ t: "fixe", s: "" });
           else { paraCourant.s += p.s; paraCourant.items.push({ t: "fixe", s: p.s }); }
         }
-        else if (p.t === "coche") { paraCourant.coches.push(p.s); paraCourant.s += `[C${paraCourant.coches.length}]`; paraCourant.items.push({ t: "coche", s: p.s }); }
+        else if (p.t === "coche") { paraCourant.coches.push(p.s); paraCourant.s += `[C${paraCourant.coches.length}]`; paraCourant.items.push({ t: "coche", s: p.s }); paraCourant.marques.push(p.cle); }
         else { paraCourant.s += p.s; paraCourant.items.push({ t: "fixe", s: p.s }); }
         continue;
       }
@@ -1033,7 +1038,7 @@ async function lancer(tabId, frameId, { auto = false } = {}) {
       .filter(o => o.texte !== o.original);
     // classe de chaque case du paragraphe, figée à la capture (le DOM peut être re-rendu avant « Remplacer »)
     const classesDe = (q) => { const m = {}; for (const p of cap.parties) if (p.bloc === q.cle && p.cle && p.t !== "fixe") m[p.cle] = p.t; return m; };
-    const runs = paras.map((q, i) => ({ bloc: q.cle, nouveau: parasCorriges[i], voids: classesDe(q) })).filter((r, i) => r.nouveau !== paras[i].s.replace(/\s*\[vide\]\s*/g, " ").replace(/[ \t]{2,}/g, " ").trim() || paras[i].items.some(it => it.t === "vide"));
+    const runs = paras.map((q, i) => ({ bloc: q.cle, nouveau: parasCorriges[i], voids: classesDe(q), marques: q.marques })).filter((r, i) => r.nouveau !== paras[i].s.replace(/\s*\[vide\]\s*/g, " ").replace(/[ \t]{2,}/g, " ").trim() || paras[i].items.some(it => it.t === "vide"));
     const vides = cap.parties.filter(p => p.t === "vide" && !p.sup).map(p => p.cle);
     const blocs = cap.blocsSuppr || [];
     await chrome.storage.session.set({ ["remplacement_" + tabId]: { frameId, corrige, ops, vides, blocs, runs, original: cap.texte, docId: cap.docId || "" } });
