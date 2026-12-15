@@ -15,7 +15,7 @@ const DEFAULTS = {
     recordButtonMode: 'pressed', // appuyer-parler
     holdFinalPeriod: false, // fusion de deux appuis rapprochés en une phrase (désactivée : une reprise rapide = nouvelle phrase)
     continuityMs: 3000,
-    spokenPeriodsOnly: false, // retire les points ajoutés par le moteur au milieu d'un énoncé (seul « point » dicté compte)
+    spokenPeriodsOnly: false, // retire les points ajoutés par le moteur, au milieu comme en fin d'énoncé (seul « point » dicté compte)
   },
   courrier: {
     transcriptionModel: 'gpt-transcribe',

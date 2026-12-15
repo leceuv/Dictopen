@@ -41,4 +41,11 @@ function stripInnerPeriods(text, keywords = []) {
   }).replace(/\u0000(\p{Lu})/gu, (m, c) => c.toLowerCase());
 }
 
-module.exports = { joinUtterance, lowerFirst, stripInnerPeriods };
+// Point final posé par le moteur (fin d’énoncé) : retiré aussi. Un « point » dit à voix haute est encore un mot ici.
+function stripFinalPeriod(text) {
+  const t = text.replace(/\s+$/, '');
+  if (/[^.]\.$/.test(t) && !ABREV.test(t)) return t.slice(0, -1);
+  return text;
+}
+
+module.exports = { joinUtterance, lowerFirst, stripInnerPeriods, stripFinalPeriod };

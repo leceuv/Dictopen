@@ -11,7 +11,7 @@ const { audioCost, textCost } = require('./pricing');
 const { correctTranscript } = require('./corrections');
 const { wavFromPcm16 } = require('./wav');
 const { isMistralModel, transcribeMistral } = require('./mistral');
-const { joinUtterance, stripInnerPeriods } = require('./continuity');
+const { joinUtterance, stripInnerPeriods, stripFinalPeriod } = require('./continuity');
 const { pseudonymiser, restaurer } = require('../extension/pseudo'); // masquage local des identifiants avant correction
 
 app.setName('Dictopen');
@@ -553,7 +553,7 @@ async function processTranscript(raw) {
   }
 
   // mode dictée directe
-  if (store.settings.direct.spokenPeriodsOnly) text = stripInnerPeriods(text, store.settings.transcription.keywords);
+  if (store.settings.direct.spokenPeriodsOnly) text = stripFinalPeriod(stripInnerPeriods(text, store.settings.transcription.keywords));
   if (store.settings.direct.localPunctuation) text = applyLocalPunctuation(text);
   completeDictationSample(text);
   lastText = text;
