@@ -13,7 +13,7 @@ const { wavFromPcm16 } = require('./wav');
 const { isMistralModel, transcribeMistral } = require('./mistral');
 const { joinUtterance, stripInnerPeriods, stripFinalPeriod } = require('./continuity');
 const { compressPauses, tailSlice } = require('./pauses');
-const { finalPointSpoken } = require('./finalpoint');
+const { finalPointSpoken, decide: decideFinalPoint } = require('./finalpoint');
 let finalPoint = null; // « point » dit en fin d'énoncé (dictée directe Voxtral, points dictés seulement) : true / false / null
 const { pseudonymiser, restaurer } = require('../extension/pseudo'); // masquage local des identifiants avant correction
 
@@ -500,7 +500,9 @@ async function stopRecording() {
       const pFin = pointsDictes ? store.getApiKey().then((k) => finalPointSpoken(k, tailSlice(pcmAll, 24000))).catch(() => null) : Promise.resolve(null);
       const pcmEnvoi = pointsDictes ? compressPauses(pcmAll, 24000) : pcmAll;
       ({ transcript } = await transcribeMistral(await store.getApiKey('mistral'), { pcm: pcmEnvoi, model: tr.model, keywords: tr.keywords, prompt: tr.prompt, language: (tr.languages || ['fr'])[0] }));
-      finalPoint = await pFin;
+      finalPoint = pointsDictes ? decideFinalPoint(await pFin, transcript) : null;
+      // « point » dit seul (appui à part) : Voxtral ne rend rien, la fin dit « point » → un point
+      if (finalPoint === true && !/[\p{L}\p{N}]/u.test(transcript || '')) transcript = '.';
       console.log(`transcription reçue (Mistral ${tr.model}) : ${(transcript || '').length} caractères en ${Date.now() - t0} ms${pointsDictes ? `, audio ${(pcmEnvoi.length / 48000).toFixed(1)}/${(pcmAll.length / 48000).toFixed(1)} s, point final ${finalPoint === null ? 'inconnu' : finalPoint ? 'dit' : 'non dit'}` : ''}`);
     } else {
       ({ transcript } = await rt.commit());
